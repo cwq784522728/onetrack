@@ -65,6 +65,7 @@ function migrate(s) {
   if (s.activeTab !== 'home' && s.activeTab !== 'foot') s.activeTab = 'home';
   s.homeSub = s.homeSub || 'timer';
   s.todoDate = s.todoDate || todayKey();
+  if (s.todoDate < todayKey()) s.todoDate = todayKey();
   s.sleepRange = s.sleepRange || 'week';
   if (s.sleepOffset == null) s.sleepOffset = 0;
   if (s.footMonthOffset == null) s.footMonthOffset = 0;
@@ -94,6 +95,7 @@ let state = load();
 const app = document.getElementById('app');
 let toastTimer = null;
 let lpTimer = null, lpFired = false, lpStart = null;
+let dueDismissed = false;
 
 /* ---------- 计算 ---------- */
 function timerLastMs(t) { if (!t.records.length) return 0; const r = t.records[t.records.length - 1]; return Math.max(0, r.e - r.s); }
@@ -266,14 +268,27 @@ function footDetailHTML() {
 }
 
 /* ---------- 渲染 ---------- */
+function dueList() {
+  const t = todayKey();
+  return state.todos.filter(x => !x.done && x.date <= t).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+}
+function dueBannerHTML() {
+  if (dueDismissed) return '';
+  const list = dueList();
+  if (!list.length) return '';
+  const items = list.map(x => `<div class="due-item" data-goto-date="${x.date}"><span class="due-dot"></span><span class="due-t">${esc(x.text)}</span><span class="due-d">${x.date < todayKey() ? '已过期 · ' : ''}${dateLabel(x.date)}</span></div>`).join('');
+  return `<div class="due-card"><div class="due-head"><b>待办提醒</b><span class="due-count">${list.length} 项</span></div>${items}<button class="due-ok" data-due-dismiss>知道了</button></div>`;
+}
 function render() {
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === state.activeTab));
+  let html = dueBannerHTML();
   if (state.activeTab === 'home') {
     let body = state.homeSub === 'sleep' ? sleepHTML() : state.homeSub === 'stats' ? statsHTML() : timerViewHTML();
-    app.innerHTML = subnavHTML() + body;
+    html += subnavHTML() + body;
   } else {
-    app.innerHTML = state.footDetail ? footDetailHTML() : footGridHTML();
+    html += state.footDetail ? footDetailHTML() : footGridHTML();
   }
+  app.innerHTML = html;
 }
 
 /* ---------- 动作 ---------- */
@@ -315,16 +330,18 @@ function openFootRecordForm(id) {
 }
 function showToast(text, undo) {
   const el = document.getElementById('toast');
-  el.innerHTML = `<span>${esc(text)}</span><button id="undoBtn">撤销</button>`;
+  el.innerHTML = `<span>${esc(text)}</span>` + (undo ? '<button id="undoBtn">撤销</button>' : '');
   el.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove('show'), 4500);
-  el.querySelector('#undoBtn').onclick = () => { el.classList.remove('show'); if (undo) undo(); };
+  if (undo) el.querySelector('#undoBtn').onclick = () => { el.classList.remove('show'); undo(); };
 }
 
 app.addEventListener('click', e => {
   if (lpFired) { lpFired = false; return; }
   let el;
+  if (e.target.closest('[data-due-dismiss]')) { dueDismissed = true; render(); return; }
+  if ((el = e.target.closest('[data-goto-date]'))) { state.activeTab = 'home'; state.homeSub = 'timer'; state.todoDate = el.dataset.gotoDate; save(); render(); return; }
   if (e.target.closest('[data-foot-back]')) { state.footDetail = null; save(); render(); return; }
   if ((el = e.target.closest('[data-rec-chip]'))) {
     e.stopPropagation();
@@ -406,13 +423,13 @@ function showForm(title, fields, cb) {
 }
 function addTimerForm() {
   showForm('新建计时项目', [{ name: 'name', label: '名称', type: 'text', placeholder: '比如：阅读、健身' }, { name: 'emoji', label: '图标（可留空）', type: 'text', value: '⏱️' }], v => {
-    const name = (v.name || '').trim(); if (!name) return;
+    const name = (v.name || '').trim(); if (!name) { showToast('请先填写名称'); return; }
     state.timers.push({ id: uid(), name, emoji: (v.emoji || '⏱️').trim() || '⏱️', color: '#8a8f98', startAt: null, records: [], custom: true }); save(); render();
   });
 }
 function addFootForm() {
   showForm('新建足迹项目', [{ name: 'name', label: '名称', type: 'text', placeholder: '比如：理发、看电影' }, { name: 'emoji', label: '图标（可留空）', type: 'text', value: '📍' }], v => {
-    const name = (v.name || '').trim(); if (!name) return;
+    const name = (v.name || '').trim(); if (!name) { showToast('请先填写名称'); return; }
     state.footprints.push({ id: uid(), name, emoji: (v.emoji || '📍').trim() || '📍', records: [], custom: true }); save(); render();
   });
 }
@@ -421,7 +438,14 @@ function addTodoForm() {
     { name: 'text', label: '内容', type: 'text', placeholder: '要做什么？' },
     { name: 'date', label: '日期', type: 'date', value: state.todoDate || todayKey() },
     { name: 'q', label: '分类', type: 'select', value: 0, options: QUADRANTS.map((q, i) => ({ value: i, text: q.name + ' · ' + q.sub })) },
-  ], v => { const text = (v.text || '').trim(); if (!text) return; state.todos.push({ id: uid(), text, date: v.date || todayKey(), q: Number(v.q) || 0, done: false }); save(); render(); });
+  ], v => {
+    const text = (v.text || '').trim();
+    if (!text) { showToast('请先填写待办内容'); return; }
+    const td = v.date || todayKey();
+    state.todos.push({ id: uid(), text, date: td, q: Number(v.q) || 0, done: false });
+    state.homeSub = 'timer'; state.todoDate = td;
+    save(); render();
+  });
 }
 
 setInterval(() => {
