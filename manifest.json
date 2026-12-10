@@ -1,0 +1,14 @@
+{
+  "name": "待办计时",
+  "short_name": "待办计时",
+  "description": "计时 + 今日清单 + 足迹追踪，本地存储，离线可用",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f2f2f5",
+  "theme_color": "#f2f2f5",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
