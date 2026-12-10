@@ -1,6 +1,6 @@
 'use strict';
 
-const APP_VER = 'v11';
+const APP_VER = 'v13';
 const LS_KEY = 'onetrack_lite_v2';
 const QUADRANTS = [
   { name: '今日处理', sub: '重要且紧急', color: '#ff6b6b' },
@@ -351,7 +351,7 @@ function openFootRecordForm(id) {
     { name: 'whenDate', label: '日期', type: 'date', value: nowDate() },
     { name: 'whenTime', label: '开始时间（24小时制）', type: 'time', value: nowTime() },
     { name: 'endTime', label: '结束时间（可留空，24小时制）', type: 'time', value: '' },
-    { name: 'note', label: '和谁 / 备注（可留空）', type: 'text', value: '', placeholder: recent[0] ? '上次：' + recent[0] : '比如：老王' },
+    { name: 'note', label: '备注（玩的啥 / 和谁 / 吃了啥…，可留空）', type: 'text', value: '', placeholder: recent[0] ? '上次：' + recent[0] : '比如：篮球 和 老王' },
   ], v => {
     const s = new Date(v.whenDate + 'T' + (v.whenTime || '00:00')).getTime(); if (!s || isNaN(s)) return;
     let e = v.endTime ? new Date(v.whenDate + 'T' + v.endTime).getTime() : null; if (e && isNaN(e)) e = null; if (e && e < s) e = null;
