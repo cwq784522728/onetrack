@@ -1,6 +1,6 @@
 'use strict';
 
-const APP_VER = 'v13';
+const APP_VER = 'v14';
 const LS_KEY = 'onetrack_lite_v2';
 const QUADRANTS = [
   { name: '今日处理', sub: '重要且紧急', color: '#ff6b6b' },
@@ -39,7 +39,7 @@ function nowTime() { const d = new Date(); return pad(d.getHours()) + ':' + pad(
 function defaultState() {
   return {
     activeTab: 'home', homeSub: 'timer', todoDate: todayKey(), noticeDays: 3,
-    sleepRange: 'week', sleepOffset: 0, footMonthOffset: 0, footDetail: null,
+    sleepRange: 'week', sleepOffset: 0, footMonthOffset: 0, footDetail: null, footAllView: false,
     timers: [
       { id: uid(), name: '起床', emoji: '☀️', color: '#ffb020', special: true, startAt: null, records: [] },
       { id: uid(), name: '睡眠', emoji: '🌙', color: '#9b6dff', special: true, startAt: null, records: [] },
@@ -72,6 +72,7 @@ function migrate(s) {
   if (s.sleepOffset == null) s.sleepOffset = 0;
   if (s.footMonthOffset == null) s.footMonthOffset = 0;
   s.footDetail = null;
+  s.footAllView = false;
   (s.timers || []).forEach(t => {
     if (!Array.isArray(t.records)) { t.records = []; if (t.lastMs) t.records.push({ s: Date.now() - t.lastMs, e: Date.now() }); delete t.lastMs; }
   });
@@ -250,6 +251,25 @@ function footGridHTML() {
 }
 
 /* ---------- 足迹：二级（日历详情）---------- */
+function footAllHTML(f) {
+  const recs = f.records.slice().sort((a, b) => b.s - a.s);
+  const rows = recs.map(r => {
+    const d = new Date(r.s);
+    const dt = d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + (r.e ? '–' + clockOf(r.e) : '');
+    return `<div class="rec-row" data-rec-chip="${f.id}|${r.id}"><div class="rr-t">${dt}</div><div class="rr-n">${esc(r.note || '（无备注）')}</div></div>`;
+  }).join('');
+  return `
+  <div class="detail-head">
+    <button class="nav-ar" data-foot-all-back>‹</button>
+    <div class="fic" style="cursor:default">${esc(f.emoji)}</div>
+    <div style="flex:1"><div class="fname">${esc(f.name)}</div><div class="fmeta">全部记录</div></div>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <div class="section-head" style="margin-bottom:6px"><h3>全部记录</h3><span class="fcount">${recs.length} 条</span></div>
+    ${rows || '<div class="empty">还没有记录</div>'}
+    <p class="muted" style="font-size:11.5px;text-align:center;margin:8px 0 0">点某条可删除</p>
+  </div>`;
+}
 function footMonthInfo() { const base = new Date(); base.setDate(1); base.setMonth(base.getMonth() + state.footMonthOffset); return { y: base.getFullYear(), m: base.getMonth(), label: base.getFullYear() + '年' + (base.getMonth() + 1) + '月' }; }
 function calHTML(f, info) {
   const first = new Date(info.y, info.m, 1); const lead = (first.getDay() + 6) % 7; const days = new Date(info.y, info.m + 1, 0).getDate();
@@ -263,6 +283,7 @@ function calHTML(f, info) {
 function footDetailHTML() {
   const f = state.footprints.find(x => x.id === state.footDetail);
   if (!f) { state.footDetail = null; return footGridHTML(); }
+  if (state.footAllView) return footAllHTML(f);
   const info = footMonthInfo();
   const monthRecs = f.records.map(r => ({ r, d: new Date(r.s) })).filter(o => o.d.getFullYear() === info.y && o.d.getMonth() === info.m).sort((a, b) => b.r.s - a.r.s);
   const last = f.records.length ? Math.max(...f.records.map(r => r.s)) : null;
@@ -288,6 +309,7 @@ function footDetailHTML() {
     <div class="section-head" style="margin-bottom:2px"><h3>本月记录</h3><span class="fcount">${monthRecs.length} 次</span></div>
     ${calHTML(f, info)}
     ${chips ? `<div class="rec-chips">${chips}</div>` : '<div class="empty" style="padding:14px 0">本月还没记录</div>'}
+    <button class="link-more" data-foot-all>查看全部记录（共 ${f.records.length} 条）›</button>
     <button class="big-record" data-record-foot="${f.id}">＋ 记录一场</button>
     <p class="muted" style="font-size:11.5px;text-align:center;margin:8px 0 0">点某条记录可删除 · 长按上方图标可删除整个项目</p>
   </div>`;
@@ -377,7 +399,9 @@ app.addEventListener('click', e => {
   if ((el = e.target.closest('[data-goto-date]'))) { state.activeTab = 'home'; state.homeSub = 'timer'; state.todoDate = el.dataset.gotoDate; save(); render(); return; }
   if ((el = e.target.closest('[data-todo-month]'))) { state.todoDate = shiftMonthKey(state.todoDate, Number(el.dataset.todoMonth)); save(); render(); return; }
   if ((el = e.target.closest('[data-todo-day]'))) { state.todoDate = el.dataset.todoDay; save(); render(); return; }
-  if (e.target.closest('[data-foot-back]')) { state.footDetail = null; save(); render(); return; }
+  if (e.target.closest('[data-foot-all-back]')) { state.footAllView = false; save(); render(); return; }
+  if (e.target.closest('[data-foot-all]')) { state.footAllView = true; save(); render(); return; }
+  if (e.target.closest('[data-foot-back]')) { state.footDetail = null; state.footAllView = false; save(); render(); return; }
   if ((el = e.target.closest('[data-rec-chip]'))) {
     e.stopPropagation();
     const [fid, rid] = el.dataset.recChip.split('|');
@@ -388,7 +412,7 @@ app.addEventListener('click', e => {
   if ((el = e.target.closest('[data-toggle-todo]'))) { toggleTodo(el.dataset.toggleTodo); return; }
   if ((el = e.target.closest('[data-timer]'))) { toggleTimer(el.dataset.timer); return; }
   if ((el = e.target.closest('[data-record-foot]'))) { recordFoot(el.dataset.recordFoot); return; }
-  if ((el = e.target.closest('[data-open-foot]'))) { state.footDetail = el.dataset.openFoot; save(); render(); return; }
+  if ((el = e.target.closest('[data-open-foot]'))) { state.footDetail = el.dataset.openFoot; state.footAllView = false; save(); render(); return; }
   if ((el = e.target.closest('[data-home-sub]'))) { state.homeSub = el.dataset.homeSub; save(); render(); return; }
   if (e.target.closest('[data-todo-prev]')) { shiftTodoDate(-1); return; }
   if (e.target.closest('[data-todo-next]')) { shiftTodoDate(1); return; }
