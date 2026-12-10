@@ -1,5 +1,6 @@
 'use strict';
 
+const APP_VER = 'v11';
 const LS_KEY = 'onetrack_lite_v2';
 const QUADRANTS = [
   { name: '今日处理', sub: '重要且紧急', color: '#ff6b6b' },
@@ -163,7 +164,7 @@ function timerViewHTML() {
   return `
   <div class="big-row">${specials.map(t => timerTile(t, true)).join('')}</div>
   <div class="grid">${normals.map(t => timerTile(t, false)).join('')}<div class="add-tile" data-add-timer>＋</div></div>
-  <p class="muted" style="font-size:11px;text-align:center;margin:10px 0 0">长按任意计时项目可删除</p>
+  <p class="muted" style="font-size:11px;text-align:center;margin:10px 0 0">长按任意计时项目可删除 · <b style="font-weight:400">${APP_VER}</b></p>
   <div class="card" style="margin-top:18px">
     <div class="section-head"><h3>清单</h3><button class="add-btn" data-add-todo>＋</button></div>
     ${todoCalHTML()}
