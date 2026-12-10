@@ -140,11 +140,21 @@ h3{margin:0;font-size:17px;font-weight:600}
 .btn-ghost{background:#f0f0f4;color:#1c1c1e}
 .btn-primary{background:#1c1c1e;color:#fff}
 
+/* 清单日历 */
+.tcal{margin-top:8px}
+.tcal-nav{display:flex;align-items:center;justify-content:center;gap:14px;margin:4px 0 6px}
+.cal-c.mark{background:#eef1ff;border:none;color:#3b5bdb;font-weight:600}
+.cal-c.sel{background:#1c1c1e;border:none;color:#fff;font-weight:600}
+.cal-c[data-todo-day]{cursor:pointer}
+.cal-c[data-todo-day]:active{transform:scale(.94)}
+
 /* 到期待办提醒 */
 .due-card{background:#fff8e6;border:1px solid #ffe1a8;border-radius:16px;padding:14px 14px 10px;margin-bottom:16px}
 .due-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
 .due-head b{font-size:15px;color:#b7791f}
 .due-count{font-size:12px;color:#c08a2e}
+.due-lead{font-size:12px;color:#b7791f;display:flex;align-items:center;gap:3px}
+.due-lead select{border:1px solid #f0d9a0;background:#fff;color:#8a6416;border-radius:8px;padding:2px 4px;font-size:12px;font-family:inherit}
 .due-item{display:flex;align-items:center;gap:8px;padding:7px 2px;cursor:pointer;border-radius:8px}
 .due-item:active{background:#fff1cf}
 .due-dot{width:7px;height:7px;border-radius:50%;background:#f0a832;flex:0 0 7px}

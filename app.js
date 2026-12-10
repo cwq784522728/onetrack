@@ -37,7 +37,7 @@ function nowTime() { const d = new Date(); return pad(d.getHours()) + ':' + pad(
 
 function defaultState() {
   return {
-    activeTab: 'home', homeSub: 'timer', todoDate: todayKey(),
+    activeTab: 'home', homeSub: 'timer', todoDate: todayKey(), noticeDays: 3,
     sleepRange: 'week', sleepOffset: 0, footMonthOffset: 0, footDetail: null,
     timers: [
       { id: uid(), name: '起床', emoji: '☀️', color: '#ffb020', special: true, startAt: null, records: [] },
@@ -66,6 +66,7 @@ function migrate(s) {
   s.homeSub = s.homeSub || 'timer';
   s.todoDate = s.todoDate || todayKey();
   if (s.todoDate < todayKey()) s.todoDate = todayKey();
+  if (!s.noticeDays) s.noticeDays = 3;
   s.sleepRange = s.sleepRange || 'week';
   if (s.sleepOffset == null) s.sleepOffset = 0;
   if (s.footMonthOffset == null) s.footMonthOffset = 0;
@@ -125,10 +126,34 @@ function todoItemHTML(t) {
   return `<div class="todo ${t.done ? 'done' : ''}">
     <button class="chk ${t.done ? 'on' : ''}" data-toggle-todo="${t.id}">${t.done ? '✓' : ''}</button>
     <div class="todo-main"><div class="todo-text">${esc(t.text)}</div>
-      <div class="todo-meta"><span class="chip" style="--c:${q.color}">${q.name}</span><span class="td">${dateLabel(t.date)}</span></div></div>
+      <div class="todo-meta"><span class="chip" style="--c:${q.color}">${q.name}</span><span class="td">${dateLabel(t.date)}</span>${t.notice != null && Number(t.notice) > 0 ? `<span class="td">提前${t.notice}天提醒</span>` : ''}</div></div>
     <button class="todo-del" data-del-todo="${t.id}">✕</button></div>`;
 }
 function sortTodos(list) { return list.slice().sort((a, b) => (a.done !== b.done) ? (a.done ? 1 : -1) : (a.q || 0) - (b.q || 0)); }
+
+function shiftMonthKey(key, delta) {
+  const d = keyToDate(key); const day = d.getDate();
+  d.setDate(1); d.setMonth(d.getMonth() + delta);
+  const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  d.setDate(Math.min(day, last));
+  return keyOf(d.getTime());
+}
+function todoCalHTML() {
+  const base = keyToDate(state.todoDate);
+  const y = base.getFullYear(), m = base.getMonth();
+  const first = new Date(y, m, 1); const lead = (first.getDay() + 6) % 7; const days = new Date(y, m + 1, 0).getDate();
+  const marks = new Set();
+  state.todos.forEach(t => { const d = keyToDate(t.date); if (d.getFullYear() === y && d.getMonth() === m) marks.add(d.getDate()); });
+  const today = todayKey();
+  let cells = WD.map(w => `<div class="cal-h">${w}</div>`).join('');
+  for (let i = 0; i < lead; i++) cells += `<div class="cal-c empty"></div>`;
+  for (let d = 1; d <= days; d++) {
+    const key = y + '-' + pad(m + 1) + '-' + pad(d);
+    const cls = 'cal-c' + (marks.has(d) ? ' mark' : '') + (key === state.todoDate ? ' sel' : '') + (key === today ? ' today' : '');
+    cells += `<div class="${cls}" data-todo-day="${key}">${d}</div>`;
+  }
+  return `<div class="tcal"><div class="tcal-nav"><button class="nav-ar" data-todo-month="-1">‹</button><span class="dlbl">${y}年${m + 1}月</span><button class="nav-ar" data-todo-month="1">›</button></div><div class="cal">${cells}</div></div>`;
+}
 
 function timerViewHTML() {
   const specials = state.timers.filter(t => t.special);
@@ -140,10 +165,10 @@ function timerViewHTML() {
   <div class="grid">${normals.map(t => timerTile(t, false)).join('')}<div class="add-tile" data-add-timer>＋</div></div>
   <p class="muted" style="font-size:11px;text-align:center;margin:10px 0 0">长按任意计时项目可删除</p>
   <div class="card" style="margin-top:18px">
-    <div class="section-head"><h3>清单</h3>
-      <div class="dnav"><button class="nav-ar" data-todo-prev>‹</button><span class="dlbl">${dateLabel(state.todoDate)}</span><button class="nav-ar" data-todo-next>›</button><button class="add-btn" data-add-todo>＋</button></div>
-    </div>
-    <div class="dsub">${state.todoDate}</div>${body}
+    <div class="section-head"><h3>清单</h3><button class="add-btn" data-add-todo>＋</button></div>
+    ${todoCalHTML()}
+    <div class="dsub" style="margin-top:12px">${dateLabel(state.todoDate)} · ${state.todoDate}</div>
+    ${body}
   </div>`;
 }
 
@@ -268,16 +293,23 @@ function footDetailHTML() {
 }
 
 /* ---------- 渲染 ---------- */
+function addDaysKey(n) { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + n); return keyOf(d.getTime()); }
+function todoLead(x) { return x.notice == null ? (Number(state.noticeDays) || 0) : Number(x.notice); }
 function dueList() {
-  const t = todayKey();
-  return state.todos.filter(x => !x.done && x.date <= t).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  return state.todos.filter(x => !x.done && x.date <= addDaysKey(todoLead(x))).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
 }
 function dueBannerHTML() {
   if (dueDismissed) return '';
   const list = dueList();
   if (!list.length) return '';
-  const items = list.map(x => `<div class="due-item" data-goto-date="${x.date}"><span class="due-dot"></span><span class="due-t">${esc(x.text)}</span><span class="due-d">${x.date < todayKey() ? '已过期 · ' : ''}${dateLabel(x.date)}</span></div>`).join('');
-  return `<div class="due-card"><div class="due-head"><b>待办提醒</b><span class="due-count">${list.length} 项</span></div>${items}<button class="due-ok" data-due-dismiss>知道了</button></div>`;
+  const t = todayKey();
+  const items = list.map(x => {
+    const diff = Math.round((keyToDate(x.date) - keyToDate(t)) / 86400000);
+    const rel = diff < 0 ? '已过期 ' + (-diff) + ' 天' : diff === 0 ? '今天' : diff + ' 天后';
+    return `<div class="due-item" data-goto-date="${x.date}"><span class="due-dot"></span><span class="due-t">${esc(x.text)}</span><span class="due-d">${rel}</span></div>`;
+  }).join('');
+  const opts = [1, 3, 5, 7, 14, 30].map(n => `<option value="${n}" ${Number(state.noticeDays) === n ? 'selected' : ''}>${n}</option>`).join('');
+  return `<div class="due-card"><div class="due-head"><b>待办提醒</b><label class="due-lead">提前 <select data-notice-days>${opts}</select> 天</label></div>${items}<button class="due-ok" data-due-dismiss>知道了</button></div>`;
 }
 function render() {
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === state.activeTab));
@@ -342,6 +374,8 @@ app.addEventListener('click', e => {
   let el;
   if (e.target.closest('[data-due-dismiss]')) { dueDismissed = true; render(); return; }
   if ((el = e.target.closest('[data-goto-date]'))) { state.activeTab = 'home'; state.homeSub = 'timer'; state.todoDate = el.dataset.gotoDate; save(); render(); return; }
+  if ((el = e.target.closest('[data-todo-month]'))) { state.todoDate = shiftMonthKey(state.todoDate, Number(el.dataset.todoMonth)); save(); render(); return; }
+  if ((el = e.target.closest('[data-todo-day]'))) { state.todoDate = el.dataset.todoDay; save(); render(); return; }
   if (e.target.closest('[data-foot-back]')) { state.footDetail = null; save(); render(); return; }
   if ((el = e.target.closest('[data-rec-chip]'))) {
     e.stopPropagation();
@@ -373,6 +407,11 @@ document.querySelectorAll('.tabbar button').forEach(b => {
     if (state.activeTab === 'foot') state.footDetail = null;
     save(); render();
   });
+});
+
+app.addEventListener('change', e => {
+  const sel = e.target.closest('[data-notice-days]');
+  if (sel) { state.noticeDays = Number(sel.value) || 3; save(); render(); }
 });
 
 /* ---------- 长按删除 ---------- */
@@ -438,11 +477,12 @@ function addTodoForm() {
     { name: 'text', label: '内容', type: 'text', placeholder: '要做什么？' },
     { name: 'date', label: '日期', type: 'date', value: state.todoDate || todayKey() },
     { name: 'q', label: '分类', type: 'select', value: 0, options: QUADRANTS.map((q, i) => ({ value: i, text: q.name + ' · ' + q.sub })) },
+    { name: 'notice', label: '提前几天提醒', type: 'select', value: 3, options: [0, 1, 3, 5, 7, 14, 30].map(n => ({ value: n, text: n === 0 ? '当天才提醒' : '提前 ' + n + ' 天' })) },
   ], v => {
     const text = (v.text || '').trim();
     if (!text) { showToast('请先填写待办内容'); return; }
     const td = v.date || todayKey();
-    state.todos.push({ id: uid(), text, date: td, q: Number(v.q) || 0, done: false });
+    state.todos.push({ id: uid(), text, date: td, q: Number(v.q) || 0, notice: Number(v.notice) || 0, done: false });
     state.homeSub = 'timer'; state.todoDate = td;
     save(); render();
   });

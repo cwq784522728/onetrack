@@ -1,4 +1,4 @@
-const CACHE = 'onetrack-lite-v8';
+const CACHE = 'onetrack-lite-v10';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', e => {
